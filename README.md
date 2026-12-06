@@ -73,4 +73,144 @@ snapclass_deploy/
 The system uses **Supabase (PostgreSQL)** as the backend.
 
 - **teachers:** teacher accounts and authentication details
-- **students:** student profiles with face and voice
+- **students:** student profiles with face and voice embeddings
+- **subjects:** subject information and teacher assignments
+- **subject_students:** maps students to enrolled subjects
+- **attendance_logs:** attendance status per student and session
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.10 or 3.11
+- A Supabase account and project
+- CMake
+- C++ Build Tools (required for dlib)
+- Git
+
+> **Note:** dlib requires CMake and a C++ compiler to build successfully.
+
+**Ubuntu/Debian:**
+```bash
+sudo apt-get install cmake build-essential libopenblas-dev liblapack-dev
+```
+
+**macOS:**
+```bash
+brew install cmake
+```
+
+**Windows:** Install CMake and Visual Studio Build Tools.
+
+### Installation
+
+1. Clone the repository
+```bash
+git clone https://github.com/snehachalla9/snapclass.git
+cd snapclass
+```
+
+2. Create and activate a virtual environment
+```bash
+python -m venv venv
+source venv/bin/activate   # macOS/Linux
+venv\Scripts\activate      # Windows
+```
+
+3. Install dependencies
+```bash
+pip install setuptools==69.0.0   # must come first (dlib requirement)
+pip install -r requirements.txt
+```
+
+> ⚠️ dlib and face_recognition_models take a few minutes to build. This is normal.
+
+### Environment Setup
+
+Create `.streamlit/secrets.toml` in the project root:
+
+```toml
+SUPABASE_URL = "https://your-project-id.supabase.co"
+SUPABASE_KEY = "your-supabase-anon-or-service-role-key"
+```
+
+🔒 Never commit this file. Keep it in `.gitignore`.
+
+### Running the App
+
+```bash
+streamlit run app.py
+```
+
+The app opens at http://localhost:8501.
+
+## How It Works
+
+### Face Recognition Pipeline
+
+1. Student uploads a photo during registration, dlib extracts a 128-D face embedding.
+2. Embeddings are stored in Supabase.
+3. When a teacher uploads a class photo, all student embeddings are loaded and an SVM classifier is trained on the fly (cached with `st.cache_resource`).
+4. Faces in the class photo are encoded and matched. Students within a distance threshold of 0.40 are marked present.
+
+### Voice Identification Pipeline
+
+1. Student records a voice sample during registration, Resemblyzer extracts a speaker embedding.
+2. Teacher uploads a bulk audio recording of the class.
+3. Audio is segmented using librosa silence detection.
+4. Each segment's embedding is compared against stored embeddings using cosine similarity. Students above a threshold of 0.65 are marked present.
+
+### QR Code Enrollment
+
+1. Teacher generates a shareable link with a `?join-code=<subject_code>` query parameter.
+2. When a student opens the link, the app auto-detects the join code, switches to the student portal and opens the enrollment dialog.
+
+## Usage Guide
+
+### As a Teacher
+1. Open the app and click **Teacher Portal**
+2. Register or log in
+3. Go to **Manage Subjects** and create a subject (code, name, section)
+4. Share the subject's QR code or link with students
+5. Go to **Take Attendance** and upload a class photo (face) or audio (voice)
+6. View results in **Attendance Records**
+
+### As a Student
+1. Open the app and click **Student Portal**
+2. Register with your name, a clear face photo and a short voice clip
+3. Log in and go to **Enroll in Subject**, enter the subject code (or scan the QR link)
+4. Attendance is tracked automatically when teachers run recognition
+
+## Deployment (Streamlit Community Cloud, Free)
+
+1. Push your code to a public GitHub repository
+2. Go to [share.streamlit.io](https://share.streamlit.io) and connect your repo
+3. Set the main file path to `app.py`
+4. Under **Advanced Settings → Secrets**, add:
+```toml
+SUPABASE_URL = "..."
+SUPABASE_KEY = "..."
+```
+5. Click **Deploy**
+
+> ⚠️ The first deploy may take 5-10 minutes because dlib needs to build.
+
+## Notes for Production
+
+- Use the service role key (not anon key) if you need to bypass RLS in Supabase, or configure proper Row Level Security policies.
+- Add Supabase RLS policies to stop students from reading other students' embeddings.
+- Consider caching embeddings locally to avoid re-fetching every session.
+
+## Contributing
+
+Pull requests are welcome. For major changes, please open an issue first.
+
+1. Fork the repo
+2. Create your branch: `git checkout -b feature/your-feature`
+3. Commit: `git commit -m "Add your feature"`
+4. Push: `git push origin feature/your-feature`
+5. Open a Pull Request
+
+## License
+
+This project is licensed under the MIT License.
